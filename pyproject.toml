@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "quant-recipe-planner-tui"
+name = "llm-explorer"
 version = "0.1.0"
 description = "Zero-load TUI for auditing .safetensors and .gguf checkpoints, planning mixed-precision quantization recipes, and simulating VRAM/RAM + PCIe MoE streaming."
 readme = "README.md"
@@ -19,10 +19,10 @@ dev = [
 ]
 
 [project.scripts]
-quant-tui = "quant_tui.app:main"
+llm-explorer = "llm_explorer_py.app:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/quant_tui"]
+packages = ["src/llm_explorer_py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

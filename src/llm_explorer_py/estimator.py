@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from quant_tui.models import (
+from llm_explorer_py.models import (
     ComponentGroup,
     GroupEstimate,
     ModelMeta,
@@ -37,11 +37,30 @@ DEFAULT_PCIE_PRESETS: dict[str, PCIeLink] = {
 }
 
 DEFAULT_VRAM_PRESETS: dict[str, int] = {
-    "RTX 3090 / 4090 (24 GB)": 24 * 1024**3,
+    "RTX 3070 (8 GB)": 8 * 1024**3,
+    "RTX 3080 (10 GB)": 10 * 1024**3,
+    "RTX 3090 (24 GB)": 24 * 1024**3,
+    "RTX 4070 (12 GB)": 12 * 1024**3,
+    "RTX 4080 (16 GB)": 16 * 1024**3,
+    "RTX 4090 (24 GB)": 24 * 1024**3,
+    "RTX 5070 (12 GB)": 12 * 1024**3,
+    "RTX 5080 (16 GB)": 16 * 1024**3,
     "RTX 5090 (32 GB)": 32 * 1024**3,
-    "2x 24 GB (48 GB)": 48 * 1024**3,
-    "A100 / H100 (80 GB)": 80 * 1024**3,
 }
+
+PCIE_GEN_X16_EFFECTIVE_GBPS: dict[int, float] = {
+    3: 12.5,
+    4: 25.0,
+    5: 52.0,
+    6: 104.0,
+}
+PCIE_LANE_OPTIONS: tuple[int, ...] = (1, 4, 8, 16)
+
+
+def effective_pcie_gbps(gen: int, lanes: int) -> float:
+    """Compute effective unidirectional H2D payload GB/s from PCIe gen and lane width."""
+    x16 = PCIE_GEN_X16_EFFECTIVE_GBPS.get(gen, 25.0)
+    return x16 * (max(1, lanes) / 16.0)
 
 PREFILL_FULL_EXPERT_THRESHOLD = 256
 PREFILL_BATCH_STEPS: tuple[int, ...] = (16, 32, 64, 128, 256, 512, 1024, 2048, 4096)
@@ -138,6 +157,15 @@ def estimate_group_bytes(group: ComponentGroup, scheme: QuantScheme) -> int:
     if scheme.name == "KEEP" or group.params <= 0:
         return group.orig_bytes
     eff = resolve_effective_scheme(group, scheme)
+    if group.has_external_scale and eff.group_size > 0 and eff.tensor_scale_bytes > 0:
+        eff = QuantScheme(
+            name=eff.name,
+            weight_bits=eff.weight_bits,
+            group_size=eff.group_size,
+            scale_bytes=eff.scale_bytes,
+            zp_bytes=eff.zp_bytes,
+            tensor_scale_bytes=0,
+        )
     return eff.estimate_bytes(group.params, num_tensors=max(1, group.num_tensors))
 
 
@@ -164,7 +192,8 @@ def estimate_plan(
     effective_mtp_tokens = max(1, mtp_tokens_per_step) if mtp_enabled else 1
 
     for g in groups:
-        is_mtp_group = g.key == "mtp_draft" or g.key.endswith(".mtp_draft")
+        is_mtp_group = g.is_mtp or g.key == "mtp_draft" or g.key.endswith(".mtp_draft")
+        is_experts_group = g.is_experts or g.key == "routed_experts" or g.key.startswith("routed_experts:")
         active = not (is_mtp_group and not mtp_enabled)
         base_scheme = scheme_map.get(g.target_scheme, scheme_map["BF16"])
         eff_scheme = resolve_effective_scheme(g, base_scheme)
@@ -177,7 +206,7 @@ def estimate_plan(
             else:
                 ram_used += est
                 offloaded.append(g.label)
-                if g.key == "routed_experts":
+                if is_experts_group:
                     experts_ram += est
                 elif is_mtp_group:
                     mtp_ram += est

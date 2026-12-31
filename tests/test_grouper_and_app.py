@@ -1,13 +1,20 @@
-"""Tests for component grouper, sensitivity lookup URL, and Textual TUI smoke test."""
+"""Tests for component grouper, JSON profiles, prompt export, and Textual TUI smoke test."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-from quant_tui.app import QuantAuditorApp
-from quant_tui.grouper import classify_tensor, group_checkpoint
-from quant_tui.lookup import build_sensitivity_search_url
-from quant_tui.models import CheckpointReport, ModelMeta, Placement, TensorInfo
+from llm_explorer_py.app import QuantAuditorApp
+from llm_explorer_py.estimator import estimate_plan
+from llm_explorer_py.grouper import (
+    build_profile_prompt_text,
+    classify_tensor,
+    group_checkpoint,
+    load_category_profile,
+)
+from llm_explorer_py.lookup import build_sensitivity_search_url
+from llm_explorer_py.models import CheckpointReport, ModelMeta, Placement, TensorInfo
 
 
 def _sample_report() -> CheckpointReport:
@@ -29,48 +36,88 @@ def _sample_report() -> CheckpointReport:
     return CheckpointReport(meta=meta, tensors=tensors)
 
 
-def test_classify_hf_and_gguf_names() -> None:
-    assert classify_tensor("blk.0.ffn_gate_exps.weight")[0] == "routed_experts"
-    assert classify_tensor("blk.0.ffn_gate_shexp.weight")[0] == "shared_experts"
-    assert classify_tensor("blk.0.ffn_gate_inp.weight")[0] == "router"
-    assert classify_tensor("blk.0.attn_q.weight")[0] == "attention"
-    assert classify_tensor("token_embd.weight")[0] == "embeddings"
-    assert classify_tensor("output.weight")[0] == "lm_head"
-    assert classify_tensor("model.layers.3.self_attn.q_proj.weight")[0] == "attention"
-    assert classify_tensor("model.layers.3.mlp.experts.down_proj")[0] == "routed_experts"
-    assert classify_tensor("model.layers.3.attn_res.attn_queries")[0] == "hyperconn"
-    # Drafter tensors (including DFlash / drafter MoE experts) stay isolated in mtp_draft
-    assert classify_tensor("dflash.layers.0.mlp.experts.0.w1.weight")[0] == "mtp_draft"
-    assert classify_tensor("dflash2.layers.0.self_attn.q_proj.weight")[0] == "mtp_draft"
-    assert classify_tensor("mtp.layers.0.mlp.experts.gate_up_proj")[0] == "mtp_draft"
-    # Inkling naming conventions
-    assert classify_tensor("model.llm.unembed.weight")[0] == "lm_head"
-    assert classify_tensor("model.llm.layers.0.mlp.gate.bias")[0] == "router"
-    assert classify_tensor("model.llm.layers.6.controllers.mlp.down_weight")[0] == "other"
+def test_classify_auto_profile_hf_and_gguf_names() -> None:
+    assert classify_tensor("blk.0.attn_q.weight")[0] == "attn"
+    assert classify_tensor("model.layers.3.self_attn.q_proj.weight")[0] == "attn"
+    assert classify_tensor("model.layers.3.attn_res.attn_queries")[0] == "attn"
+    assert classify_tensor("blk.0.ffn_gate_exps.weight")[0] == "ffn"
+    assert classify_tensor("blk.0.ffn_gate_shexp.weight")[0] == "ffn"
+    assert classify_tensor("blk.0.ffn_gate_inp.weight")[0] == "ffn"
+    assert classify_tensor("model.layers.3.mlp.experts.down_proj")[0] == "ffn"
+    assert classify_tensor("token_embd.weight")[0] == "embd"
+    assert classify_tensor("output.weight")[0] == "output"
+    assert classify_tensor("model.llm.unembed.weight")[0] == "output"
 
 
-def test_orig_format_orders_dtypes_by_bytes_not_alphabet() -> None:
+def test_orig_format_splits_by_dtype_and_uppercase() -> None:
     meta = ModelMeta(name="mixed", format="safetensors")
     tensors = [
-        TensorInfo("model.llm.layers.0.mlp.experts.w13_weight", "U8(4b)", (1, 16, 16), 1024 * 1024, 512, "m.safetensors"),
-        TensorInfo("model.llm.layers.0.attn.wq_du.weight", "BF16", (16, 16), 4096, 256, "m.safetensors"),
-        TensorInfo("model.llm.layers.0.mlp.gate.bias", "F32", (16,), 64, 16, "m.safetensors"),
+        TensorInfo("model.llm.layers.0.mlp.experts.w13_weight", "u8(4b)", (1, 16, 16), 1024 * 1024, 512, "m.safetensors"),
+        TensorInfo("model.llm.layers.0.attn.wq_du.weight", "bf16", (16, 16), 4096, 256, "m.safetensors"),
+        TensorInfo("model.llm.layers.0.mlp.gate.bias", "f32", (16,), 64, 16, "m.safetensors"),
     ]
     groups = group_checkpoint(CheckpointReport(meta=meta, tensors=tensors), mode="layer")
-    assert len(groups) == 1
-    assert groups[0].dtypes == ("U8(4b)", "BF16", "F32")
-    assert groups[0].orig_format == "mix(U8(4b),+2)"
+    assert len(groups) == 3
+    assert [g.dtypes[0] for g in groups] == ["U8(4B)", "BF16", "F32"]
 
 
 def test_group_component_and_layer_modes() -> None:
     report = _sample_report()
     comp_groups = group_checkpoint(report, mode="component")
-    keys = [g.key for g in comp_groups]
-    assert keys == ["routed_experts", "attention", "router", "norms"]
+    assert [g.parent_key for g in comp_groups] == ["attn", "ffn", "ffn", "other"]
     assert all(g.target_scheme == "KEEP" for g in comp_groups)
+    assert any(g.is_experts for g in comp_groups)
 
     layer_groups = group_checkpoint(report, mode="layer")
-    assert [g.key for g in layer_groups] == ["layer.000"]
+    assert all(g.parent_key == "layer.000" for g in layer_groups)
+
+
+def test_profile_json_and_prompt_export(tmp_path: Path) -> None:
+    meta = ModelMeta(name="Inkling-Test", format="gguf", architecture="inkling", num_experts=64, num_experts_per_tok=4)
+    tensors = [
+        TensorInfo("blk.0.ffn_down_exps.weight", "NVFP4", (64, 64), 1125, 2000, "m.gguf"),
+        TensorInfo("blk.0.ffn_down_exps.scale", "F32", (128,), 512, 0, "m.gguf", is_quant_aux=True),
+        TensorInfo("token_embd.weight", "BF16", (64, 8), 1024, 512, "m.gguf"),
+    ]
+    rep = CheckpointReport(meta=meta, tensors=tensors)
+    prompt = build_profile_prompt_text(rep)
+    assert "Inkling-Test.json" in prompt
+    assert "Profile -> Load Profile..." in prompt
+    assert "ffn_down_exps.weight | NVFP4 | 0 | 1125" in prompt
+
+    prof_path = tmp_path / "inkling.json"
+    prof_path.write_text(
+        json.dumps(
+            {
+                "name": "Custom-Inkling",
+                "rules": [
+                    {
+                        "key": "experts",
+                        "label": "Experts",
+                        "match": ["exps"],
+                        "is_experts": True,
+                        "sensitivity": "LOW",
+                        "description": "Routed experts tolerate NVFP4.",
+                    },
+                    {"key": "embd", "label": "Embeddings", "match": ["token_embd"], "flat": True},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    prof = load_category_profile(prof_path)
+    assert prof is not None
+    groups = group_checkpoint(rep, mode="component", profile=prof)
+    assert groups[0].parent_label == "Experts"
+    assert groups[0].sensitivity == "LOW"
+    assert groups[0].has_external_scale is True
+    assert groups[2].is_flat is True
+
+    # NVFP4 + gs16 matches disk bytes (0 B saved) when external .scale is present
+    groups[0].target_scheme = "NVFP4"
+    groups[0].target_group_size = 16
+    plan = estimate_plan(meta, groups, 32 * 1024**3, 12.5)
+    assert plan.groups[0].saved_bytes == 0
 
 
 def test_build_sensitivity_search_url() -> None:
@@ -85,8 +132,8 @@ async def test_tui_keybindings_and_live_updates() -> None:
     app = QuantAuditorApp(_sample_report())
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
-        # First row is routed_experts (KEEP, VRAM) -> Size == Orig, Saved == 0
-        assert app.groups[0].key == "routed_experts"
+        # First row is attention (KEEP, VRAM) -> Size == Orig, Saved == 0
+        assert app.groups[0].parent_key == "attn"
         assert app.groups[0].target_scheme == "KEEP"
         assert app.groups[0].placement == Placement.VRAM
         assert app._current_plan().groups[0].saved_bytes == 0
@@ -113,11 +160,11 @@ async def test_tui_keybindings_and_live_updates() -> None:
         quant_sel.value = "NVFP4"
         await pilot.pause()
 
-        # Click Place button to toggle VRAM -> RAM
-        place_btn = app.query_one("#place-r0")
+        # Click Place button on routed experts (row 1) to toggle VRAM -> RAM
+        place_btn = app.query_one("#place-r1")
         await pilot.click(place_btn)
         await pilot.pause()
-        assert app.groups[0].placement == Placement.RAM
+        assert app.groups[1].placement == Placement.RAM
         plan = app._current_plan()
         assert plan.decode_stream is not None
         assert plan.prefill_stream is not None

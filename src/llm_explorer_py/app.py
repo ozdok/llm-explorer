@@ -1,4 +1,4 @@
-"""Textual TUI frontend for quant-recipe-planner-tui."""
+"""Textual TUI frontend for llm-explorer."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Header, Select, Static
 
-from quant_tui.estimator import (
+from llm_explorer_py.estimator import (
     DEFAULT_PCIE_PRESETS,
     DEFAULT_VRAM_PRESETS,
     GROUP_SIZE_OPTIONS,
@@ -24,10 +24,10 @@ from quant_tui.estimator import (
     format_duration,
     format_params,
 )
-from quant_tui.grouper import group_checkpoint
-from quant_tui.lookup import open_sensitivity_search
-from quant_tui.models import CheckpointReport, ComponentGroup, Placement, PlanEstimate
-from quant_tui.parser import CheckpointError, load_checkpoint
+from llm_explorer_py.grouper import group_checkpoint
+from llm_explorer_py.lookup import open_sensitivity_search
+from llm_explorer_py.models import CheckpointReport, ComponentGroup, Placement, PlanEstimate
+from llm_explorer_py.parser import CheckpointError, load_checkpoint
 
 THRESHOLD_STEP_BYTES = int(0.10 * 1024**3)
 _GS_AUTO = -1
@@ -230,7 +230,7 @@ class QuantAuditorApp(App[None]):
             bf16_threshold_bytes=self.bf16_threshold_bytes,
         )
         self._suppress_events = False
-        self.title = "quant-recipe-planner-tui"
+        self.title = "llm-explorer"
         self.sub_title = f"{report.meta.name} ({report.meta.format})"
 
     def _has_mtp_group(self) -> bool:
@@ -617,7 +617,7 @@ def render_text_summary(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="quant-tui",
+        prog="llm-explorer",
         description="Zero-load TUI for auditing .safetensors and .gguf checkpoints.",
     )
     parser.add_argument("path", type=Path, help="Path to a .safetensors/.gguf file or checkpoint directory")

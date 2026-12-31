@@ -13,7 +13,7 @@ import struct
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from quant_tui.models import CheckpointReport, ModelMeta, TensorInfo
+from llm_explorer_py.models import CheckpointReport, ModelMeta, TensorInfo
 
 # Regex matching auxiliary quantization tensors in safetensors / GGUF checkpoints.
 _QUANT_AUX_RE = re.compile(
@@ -268,7 +268,7 @@ def _load_safetensors_path(path: Path) -> CheckpointReport:
             start, end = info["data_offsets"]
             size_bytes = max(0, int(end) - int(start))
             shape = tuple(int(d) for d in info.get("shape", ()))
-            dtype = str(info.get("dtype", "unknown"))
+            dtype = str(info.get("dtype", "UNKNOWN")).upper()
             aux = is_quant_aux_tensor(name)
             if "embed_tokens" in name or name.endswith(".embed.weight"):
                 has_embed = True
@@ -310,7 +310,7 @@ def _load_safetensors_path(path: Path) -> CheckpointReport:
                     repacked.append(
                         TensorInfo(
                             name=t.name,
-                            dtype="U8(4b)",
+                            dtype="U8(4B)",
                             shape=t.shape,
                             size_bytes=t.size_bytes,
                             params=t.params * 2,
@@ -467,7 +467,7 @@ def _read_single_gguf(file_path: Path) -> tuple[dict[str, Any], list[TensorInfo]
             params = 0 if aux else (math.prod(dims) if dims else 1)
             raw_elems = math.prod(dims) if dims else 1
             size_bytes = _gguf_tensor_bytes(raw_elems, type_id)
-            dtype = GGML_TYPE_NAMES.get(type_id, f"type_{type_id}")
+            dtype = GGML_TYPE_NAMES.get(type_id, f"type_{type_id}").upper()
             tensors.append(
                 TensorInfo(
                     name=name,
@@ -538,7 +538,7 @@ def _load_gguf_path(path: Path) -> CheckpointReport:
         meta.name = str(all_kv["general.name"])
 
     # Detect pre-quantized GGUFs from tensor dtypes.
-    quant_types = {t.dtype for t in all_tensors if t.dtype not in {"f32", "f16", "bf16", "f64"}}
+    quant_types = {t.dtype for t in all_tensors if t.dtype.lower() not in {"f32", "f16", "bf16", "f64"}}
     if quant_types:
         meta.is_prequantized = True
         meta.quant_method = ",".join(sorted(quant_types)[:3])

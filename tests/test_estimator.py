@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from quant_tui.estimator import (
+from llm_explorer_py.estimator import (
     DEFAULT_PCIE_PRESETS,
     DEFAULT_QUANT_SCHEMES,
     PREFILL_FULL_EXPERT_THRESHOLD,
@@ -12,7 +12,7 @@ from quant_tui.estimator import (
     estimate_streaming,
     expert_hit_fraction,
 )
-from quant_tui.models import ComponentGroup, ModelMeta, Placement
+from llm_explorer_py.models import ComponentGroup, ModelMeta, Placement
 
 
 def test_quant_scheme_effective_bpp() -> None:

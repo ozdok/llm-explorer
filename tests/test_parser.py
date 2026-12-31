@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from quant_tui.parser import GGUF_MAGIC, CheckpointError, load_checkpoint
+from llm_explorer_py.parser import GGUF_MAGIC, CheckpointError, load_checkpoint
 
 
 def _write_safetensors(path: Path, header: dict) -> None:
@@ -113,7 +113,7 @@ def test_gguf_header_kv_and_dims(tmp_path: Path, version: int) -> None:
     assert report.meta.is_prequantized is True
 
     by_name = {t.name: t for t in report.tensors}
-    assert by_name["blk.0.ffn_gate_exps.weight"].dtype == "nvfp4"
+    assert by_name["blk.0.ffn_gate_exps.weight"].dtype == "NVFP4"
     assert by_name["blk.0.ffn_gate_exps.weight"].params == 64**3
     assert by_name["blk.0.ffn_gate_exps.weight"].size_bytes == (64**3 // 64) * 36
     assert by_name["blk.0.attn_q.weight"].size_bytes == 64 * 64 * 2
@@ -155,7 +155,7 @@ def test_safetensors_inkling_outer_scale_denominator_is_aux(tmp_path: Path) -> N
     by_name = {t.name: t for t in report.tensors}
     w = by_name["model.llm.layers.0.mlp.experts.w13_weight"]
     denom = by_name["model.llm.layers.0.mlp.experts.w13_weight_outer_scale_denominator"]
-    assert w.dtype == "U8(4b)"
+    assert w.dtype == "U8(4B)"
     assert w.params == 2 * 16 * 32 * 2
     assert denom.is_quant_aux is True
     assert denom.params == 0

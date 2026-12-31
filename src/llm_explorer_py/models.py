@@ -115,6 +115,15 @@ class ComponentGroup:
     orig_group_size: int | None = None
     sample_names: tuple[str, ...] = ()
     layer_index: int | None = None
+    parent_key: str = ""
+    parent_label: str = ""
+    layers_summary: str = "—"
+    has_external_scale: bool = False
+    is_flat: bool = False
+    is_experts: bool = False
+    is_mtp: bool = False
+    sensitivity: str = ""
+    description: str = ""
     # Mutable recipe state
     target_scheme: str = "BF16"
     target_group_size: int | None = None  # None = scheme default; 0 = per-tensor (no group)
