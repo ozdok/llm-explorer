@@ -2,6 +2,8 @@
 
 A fast, zero-load tool for inspecting local **`.safetensors` and `.gguf`** checkpoints, designing mixed-precision quantization recipes, and simulating **VRAM vs. System RAM placement** — including per-pass/per-token (decode) and per-batch (prefill) PCIe streaming estimates for offloaded MoE experts.
 
+![LLM Explorer Windows GUI](screenshot/llm-explorer-screenshot.png)
+
 Available in two flavors under `src/`:
 - **`src/llm_explorer_cpp/`** — Native C++20 + Win32 dark-mode GUI (`llm-explorer.exe`, static CRT, zero external dependencies, ~673 KB single file)
 - **`src/llm_explorer_py/`** — Python + Textual TUI (`llm-explorer`, aligned parser, grouper, profile loader, and estimator)
