@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quant-recipe-planner-tui"
+version = "0.1.0"
+description = "Zero-load TUI for auditing .safetensors and .gguf checkpoints, planning mixed-precision quantization recipes, and simulating VRAM/RAM + PCIe MoE streaming."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "textual>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+]
+
+[project.scripts]
+quant-tui = "quant_tui.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quant_tui"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
