@@ -92,4 +92,4 @@ llm-explorer/
 
 ## License
 
-TBD
+MIT — see [`LICENSE`](LICENSE).

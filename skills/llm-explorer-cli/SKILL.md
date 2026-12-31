@@ -2,7 +2,7 @@
 name: llm-explorer-cli
 description: Audit checkpoints headlessly via LLM Explorer CLI or API.
 version: 0.1.0
-author: Donovan Larsen (ozdok), Hermes Agent
+author: ozdok, Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
 metadata:

@@ -2,7 +2,7 @@
 name: llm-explorer-guide
 description: Guide users through inspecting models in LLM Explorer.
 version: 0.1.0
-author: Donovan Larsen (ozdok), Hermes Agent
+author: ozdok, Hermes Agent
 license: MIT
 platforms: [windows, linux, macos]
 metadata:
